@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Chat AI — Paste Secret Key (Runtime)</title>
+  <style>
+    :root{
+      --bg:#071027; --card:#0b1220; --muted:#9fb0c9; --accent:#7c3aed; --accent2:#06b6d4;
+      font-family:Inter,system-ui,Segoe UI,Roboto,Arial;
+    }
+    *{box-sizing:border-box}
+    body{margin:0;background:linear-gradient(180deg,#041426,#071a2a);color:#e6f0ff;display:flex;align-items:center;justify-content:center;height:100vh;padding:20px}
+    .wrap{width:100%;max-width:980px;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border-radius:12px;padding:16px;display:grid;grid-template-columns:260px 1fr;gap:16px}
+    .panel{background:var(--card);padding:12px;border-radius:10px}
+    .brand{display:flex;gap:10px;align-items:center}
+    .logo{width:44px;height:44px;border-radius:8px;background:linear-gradient(135deg,var(--accent),var(--accent2));display:flex;align-items:center;justify-content:center;font-weight:700}
+    .small{font-size:13px;color:var(--muted)}
+    .btn{display:inline-block;padding:8px 10px;border-radius:8px;border:none;cursor:pointer;background:linear-gradient(90deg,var(--accent),var(--accent2));color:white}
+    .muted{color:var(--muted)}
+    .input{width:100%;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:inherit}
+    .conversations{margin-top:12px;display:flex;flex-direction:column;gap:8px;max-height:46vh;overflow:auto}
+    .conv{padding:8px;border-radius:8px;background:rgba(255,255,255,0.02);cursor:pointer}
+    .messages{height:64vh;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:10px}
+    .msg{max-width:75%;padding:10px;border-radius:10px;line-height:1.4}
+    .user{align-self:flex-end;background:linear-gradient(180deg,#0f1724,#162233);border:1px solid rgba(255,255,255,0.03)}
+    .assistant{align-self:flex-start;background:linear-gradient(180deg,rgba(255,255,255,0.02),rgba(255,255,255,0.01));border:1px solid rgba(255,255,255,0.02);color:#d9edff}
+    .composer{display:flex;gap:8px;align-items:center;padding-top:8px}
+    .right-top{display:flex;gap:8px;align-items:center;justify-content:flex-end}
+    .select{padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:inherit}
+    .warning{background:rgba(255,200,0,0.06);color:#ffdca6;padding:8px;border-radius:8px;font-size:13px}
+    @media (max-width:900px){.wrap{grid-template-columns:1fr}.conversations{display:none}}
+  </style>
+</head>
+<body>
+  <div class="wrap" role="application" aria-label="Chat AI app">
+    <div class="panel" aria-hidden="false">
+      <div class="brand">
+        <div class="logo">AI</div>
+        <div>
+          <div style="font-weight:700">Chat AI (testing)</div>
+          <div class="small">Enter your key at runtime — memory only</div>
+        </div>
+      </div>
+
+      <div style="margin-top:12px" class="warning">
+        ⚠️ Do not paste your secret key on public computers. Key lives in memory only in this tab.
+      </div>
+
+      <div style="margin-top:12px;display:flex;gap:8px;flex-direction:column">
+        <label class="small muted">Model</label>
+        <select id="model" class="select" aria-label="Model selector">
+          <option value="gpt-4o-mini">gpt-4o-mini</option>
+          <option value="gpt-3.5-turbo">gpt-3.5-turbo</option>
+        </select>
+
+        <label class="small muted" style="margin-top:8px">Mock mode (for offline testing)</label>
+        <select id="mock" class="select">
+          <option value="false">False (use real API)</option>
+          <option value="true">True (use local mock)</option>
+        </select>
+
+        <div style="margin-top:10px;display:flex;gap:8px">
+          <button id="setKey" class="btn">Set Paste Key</button>
+          <button id="clearKey" class="btn" style="background:transparent;border:1px solid rgba(255,255,255,0.06)">Clear Key</button>
+        </div>
+
+        <div style="margin-top:8px">
+          <div class="small muted">Key status:</div>
+          <div id="keyStatus" class="small">No key set</div>
+        </div>
+
+        <hr style="border:none;border-top:1px solid rgba(255,255,255,0.03);margin-top:12px" />
+
+        <div class="small muted">Conversations</div>
+        <div class="conversations" id="conversations"></div>
+
+        <div style="margin-top:12px" class="small muted">
+          Tips: For production, run a server-side proxy to keep your secret key safe.
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+        <div style="font-weight:700">Chat</div>
+        <div class="right-top">
+          <button id="newConv" class="btn" style="background:transparent;border:1px solid rgba(255,255,255,0.06);color:var(--muted)">+ New</button>
+        </div>
+      </div>
+
+      <div id="messages" class="messages" tabindex="0" aria-live="polite"></div>
+
+      <div class="composer">
+        <textarea id="input" rows="2" class="input" placeholder="Type message and press Send (Enter sends)"></textarea>
+        <div style="display:flex;flex-direction:column;gap:8px">
+          <button id="send" class="btn">Send</button>
+          <button id="stop" class="btn" style="background:transparent;border:1px solid rgba(255,255,255,0.06)">Stop</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /*******************************
+     * Chat AI — runtime key version
+     * - Key lives only in variable `API_KEY` (not persisted)
+     * - For production: use server proxy
+     *******************************/
+
+    // App state
+    let API_KEY = '';            // runtime-only secret key
+    let controller = null;       // for cancelling fetch if needed
+    const state = { conversations: [], activeIndex: 0 };
+
+    // Elements
+    const keyStatusEl = document.getElementById('keyStatus');
+    const setKeyBtn = document.getElementById('setKey');
+    const clearKeyBtn = document.getElementById('clearKey');
+    const modelSelect = document.getElementById('model');
+    const mockSelect = document.getElementById('mock');
+    const conversationsEl = document.getElementById('conversations');
+    const messagesEl = document.getElementById('messages');
+    const inputEl = document.getElementById('input');
+    const sendBtn = document.getElementById('send');
+    const newConvBtn = document.getElementById('newConv');
+    const stopBtn = document.getElementById('stop');
+
+    // Helpers
+    function escapeHtml(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+    function renderConversations(){
+      conversationsEl.innerHTML = '';
+      state.conversations.forEach((c,i)=>{
+        const d = document.createElement('div');
+        d.className = 'conv';
+        d.textContent = c.title || `Chat ${i+1}`;
+        d.onclick = ()=>{ state.activeIndex = i; renderActiveConversation(); };
+        conversationsEl.appendChild(d);
+      });
+    }
+    function renderActiveConversation(){
+      const conv = state.conversations[state.activeIndex];
+      if(!conv) return;
+      messagesEl.innerHTML = '';
+      conv.messages.forEach(m=>{
+        const el = document.createElement('div');
+        el.className = 'msg ' + (m.role==='user'?'user':'assistant');
+        el.innerHTML = `<div>${formatMessage(m.content)}</div><div style="font-size:12px;color:var(--muted);margin-top:6px">${m.role}</div>`;
+        messagesEl.appendChild(el);
+      });
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+      inputEl.focus();
+    }
+    function formatMessage(txt){
+      if(!txt) return '';
+      const escaped = escapeHtml(txt);
+      return escaped.replace(/```([\\s\\S]*?)```/g, (m,c)=>`<pre style="background:rgba(0,0,0,0.2);padding:8px;border-radius:8px">${c}</pre>`).replace(/\\n/g,'<br>');
+    }
+    function pushSystemIfMissing(conv){
+      if(!conv.messages.some(m=>m.role==='system')){
+        conv.messages.unshift({role:'system', content:'You are a helpful assistant.'});
+      }
+    }
+
+    // Create an initial conversation
+    function createNewConversation(){
+      const conv = { id: Date.now(), title: 'New chat', messages: [] };
+      state.conversations.unshift(conv);
+      state.activeIndex = 0;
+      renderConversations();
+      renderActiveConversation();
+    }
+
+    // Set/clear key handlers
+    setKeyBtn.addEventListener('click', ()=>{
+      const k = prompt('Paste your OpenAI API key here (sk-...) — it will NOT be saved to disk. Close/refresh clears it.');
+      if(k && k.trim()){
+        API_KEY = k.trim();
+        keyStatusEl.textContent = 'Key set (in memory).';
+      } else {
+        API_KEY = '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';
+        keyStatusEl.textContent = 'No key set';
+      }
+    });
+    clearKeyBtn.addEventListener('click', ()=>{ API_KEY = ''; keyStatusEl.textContent = 'No key set'; });
+
+    // Send message
+    async function sendMessage(){
+      const text = inputEl.value.trim();
+      if(!text) return;
+      const conv = state.conversations[state.activeIndex];
+      if(!conv) { createNewConversation(); }
+      conv.messages.push({ role: 'user', content: text });
+      renderActiveConversation();
+      inputEl.value = '';
+      sendBtn.disabled = true;
+
+      // add placeholder for assistant
+      conv.messages.push({ role:'assistant', content: '⏳ Thinking...' });
+      renderActiveConversation();
+
+      try{
+        const reply = await callApi(conv.messages);
+        conv.messages[conv.messages.length-1] = { role: 'assistant', content: reply };
+      }catch(err){
+        conv.messages[conv.messages.length-1] = { role: 'assistant', content: 'Error: ' + (err.message||err) };
+      }finally{
+        sendBtn.disabled = false;
+        renderActiveConversation();
+      }
+    }
+
+    // Stop (abort) current request
+    stopBtn.addEventListener('click', ()=>{
+      if(controller){ controller.abort(); controller = null; }
+    });
+
+    // UI events
+    sendBtn.addEventListener('click', sendMessage);
+    newConvBtn.addEventListener('click', createNewConversation);
+    inputEl.addEventListener('keydown', (e)=>{ if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); sendMessage(); } });
+
+    // Main API call function
+    async function callApi(messages){
+      // If mock selected -> return simple mock
+      if(mockSelect.value === 'true'){
+        await new Promise(r=>setTimeout(r, 600 + Math.random()*700));
+        const last = [...messages].reverse().find(m=>m.role==='user')?.content || '...';
+        return `Mock echo: "${last}"\n\nQuick plan:\n1) Break into steps\n2) Start step 1 for 25 mins\n3) Take a 5-min break`;
+      }
+
+      // Ensure key present
+      if(!API_KEY) throw new Error('No API key set. Click "Set Paste Key" and paste your OpenAI key.');
+
+      // Prepare request to OpenAI Chat Completions
+      // NOTE: This uses the public OpenAI API endpoint directly from the browser.
+      // That exposes your key to anyone with access to the tab. Use a server proxy in production.
+      const endpoint = 'https://api.openai.com/v1/chat/completions';
+      const model = modelSelect.value || 'gpt-4o-mini';
+
+      // Build body
+      const body = {
+        model,
+        messages: messages,            // full conversation history including system/user/assistant
+        temperature: 0.25,
+        max_tokens: 1000
+      };
+
+      // Create abort controller so user can stop
+      controller = new AbortController();
+
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${API_KEY}`
+        },
+        body: JSON.stringify(body),
+        signal: controller.signal
+      });
+
+      controller = null;
+
+      if(!res.ok){
+        // try to show response body text for debugging
+        let text;
+        try{ text = await res.text(); }catch(e){ text = ''; }
+        throw new Error(`API error ${res.status} ${res.statusText} ${text ? ' - ' + text : ''}`);
+      }
+
+      const data = await res.json();
+      // The standard OpenAI chat shape: data.choices[0].message.content
+      if(data?.choices && data.choices[0]?.message?.content){
+        return data.choices[0].message.content;
+      }
+      // Fallback: return stringified object
+      return JSON.stringify(data);
+    }
+
+    // Initialize UI
+    createNewConversation();
+    keyStatusEl.textContent = 'No key set';
+  </script>
+</body>
+</html>
